@@ -8,7 +8,6 @@ const ViewResume = ({ session }) => {
     const userId = session?.user?.id; 
 
     const [row, setRow] = useState(null);
-    const [resume, setResume] = useState(null); 
     const [pdfUrl, setPdfUrl] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -164,7 +163,7 @@ const ViewResume = ({ session }) => {
         <div className="vr-page">
             <header className="vr-header">
                 <h1 className="vr-title">{row.title || "Resume"}</h1>
-                <button className="vr-del-btn" onClick={() => deleteResume()}>
+                <button className="vr-del-btn" disabled={deleting} onClick={() => deleteResume()}>
                     Delete Resume
                 </button>
 

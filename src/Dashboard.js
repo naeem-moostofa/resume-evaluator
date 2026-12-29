@@ -1,15 +1,13 @@
 import "./Dashboard.css"
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import DashboardNav from "./DashboardNav";
 
 const Dashboard = ({ session }) => {
     const [resumes, setResumes] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [uploading, setUploading] = useState(false);
     const [error, setError] = useState(null);
-    const navigate = useNavigate();
     const maxFileSizeMB = 10; 
 
     const userId = session?.user?.id;
