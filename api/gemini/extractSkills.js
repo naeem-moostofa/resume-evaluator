@@ -1,40 +1,11 @@
-export default async function handler(req, res) {
-    try {
-        const { GoogleGenAI } = await import("@google/genai"); 
-        const apiKey = process.env.GEMINI_API_KEY;
-        const ai = new GoogleGenAI({ apiKey });
+import { endpoint, generate } from "../../lib/gemini.js";
+import { sectionSchema, validSections } from "../../src/analysisSchema.js";
 
-        const { prompt, RESPONSE_SCHEMA_SKILLS } = req.body;
-
-        if (req.method !== "POST") {
-            return res.status(405).json({ error : "Method not allowed" });
-        }
-
-        const response  = await ai.models.generateContent({
-            model : "gemini-2.5-flash",
-            systemInstruction: "Extract three fields and return STRICT JSON with keys: 'skills_text', 'past_experience_text', 'education_text'",
-            
-            contents : [
-            {
-                role: "user",
-                parts : [{text : prompt}]
-            }
-            ],
-            
-            generationConfig: {
-            responseSchema : RESPONSE_SCHEMA_SKILLS,
-            responseMimeType : "application/json",
-            temperature: 0.2,
-            topK: 32
-            }
-        });
-
-        const cleanedText = response.text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '').trim();
-
-        const responseJSON = JSON.parse(cleanedText);
-
-        return res.status(200).json(responseJSON);
-    } catch (e) {
-        return res.status(500).json({ error : "Error" });
-    }
-}
+export default endpoint(async (ai, { prompt }, res) => {
+  if (typeof prompt !== "string" || !prompt.trim()) {
+    return res.status(400).json({ error: "Job description required" });
+  }
+  const instruction = "Extract skills, required past experience and education from the job description as plain text. Use an empty string for absent requirements. Return only JSON.";
+  const sections = await generate(ai, prompt, instruction, sectionSchema, validSections);
+  return res.status(200).json(sections);
+});

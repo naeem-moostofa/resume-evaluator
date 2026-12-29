@@ -1,85 +1,8 @@
+import { extractSections, embedSkills, rankResumes } from "./analysisClient";
 import { useState } from "react";
 import { supabase } from "./supabaseClient";
 import "./JobMatchPage.css";
 import { useNavigate } from "react-router-dom";
-
-const RESPONSE_SCHEMA_SKILLS = {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-        skills_text: { type: "string" },
-        past_experience_text: { type: "string" },
-        education_text: { type: "string" }
-    },
-    required: ["skills_text", "past_experience_text", "education_text"]
-};
-
-
-const isNum = (n) => {
-    return typeof n === "number";
-}
-
-const dot = (a = [], b = []) => {
-    let s = 0;
-    const L = Math.min(a.length, b.length);
-
-    for (let i = 0; i < L; i++) {
-    const x = a[i], y = b[i];
-    if (isNum(x) && isNum(y)) s += x * y;
-  }
-  return s;
-}
-
-const norm = (a = []) => {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i];
-    if (isNum(x)) s += x * x;
-  }
-  return Math.sqrt(s);
-}
-
-const cosine = (a = [], b = []) => {
-    const d = dot(a, b);
-    const na = norm(a), nb = norm(b);
-    if (na === 0 || nb === 0) return 0;
-    return d / (na * nb);
-}
-
-const means = (nums = []) => {
-  if (!nums.length) return 0;
-  return nums.reduce((s, x) => s + x, 0) / nums.length;
-}
-
-const extractSections = async (jdText) => {
-
-  const prompt = `
-      Extract three fields from the Job Description below and return STRICT JSON with keys:
-      "skills_text" (list or bullets as plain text),
-      "past_experience_text" (short paragraph),
-      "education_text" (short paragraph or list).
-
-      Do not return an array object for each field just return a block of text for each field.
-
-      JOB DESCRIPTION:
-      ${jdText}
-      `.trim();
-
-
-  const body = {
-    prompt: prompt,
-    RESPONSE_SCHEMA_SKILLS: RESPONSE_SCHEMA_SKILLS
-  } 
-
-  const res = await fetch("/api/gemini/extractSkills", {
-    method: "POST",
-    headers: {"Content-Type" : "application/json"},
-    body: JSON.stringify(body)
-  })
-
-  const resultJSON = await res.json();
-  return resultJSON;
-}
 
 const signedPdfUrl = async (file_path) => {
   if (!file_path) return null;
@@ -89,24 +12,6 @@ const signedPdfUrl = async (file_path) => {
     .createSignedUrl(key, 60 * 60);
   if (error) throw error;
   return data?.signedUrl || null;
-}
-
-const embedSkills = async (skillsJson) => {
-  const body = {
-      skillsJson
-  }
-
-  const res = await fetch("/api/gemini/embedSkills", {
-      method: "POST",
-      headers: {"Content-Type" : "application/json"},
-      body: JSON.stringify(body)
-  }) 
-
-  const resultArray = await res.json(); 
-
-  console.log(resultArray);
-
-  return resultArray;
 }
 
 const JobMatch = ({session}) => {
@@ -148,41 +53,10 @@ const JobMatch = ({session}) => {
         return;
       }
 
-      const scoredRows = rows.map((r) => {
-        const similarities = [];
-
-        const experience_vec = JSON.parse(r.experience_vec);
-        const skills_vec = JSON.parse(r.skills_vec);
-        const education_vec = JSON.parse(r.education_vec);
-
-        if (Array.isArray(experience_vec) && experience_vec.length) {
-          similarities.push(cosine(embeddedSkills[1], experience_vec));
-        }
-
-        console.log()
-        console.log(typeof(skills_vec));
-        console.log()
-
-        if (Array.isArray(skills_vec) && skills_vec.length) {
-          console.log()
-          console.log(embeddedSkills[0]);
-          console.log(skills_vec);
-          console.log()
-          similarities.push(cosine(embeddedSkills[0], skills_vec));
-        } else {
-          console.log("Not array")
-        }
-
-        if (Array.isArray(education_vec) && education_vec.length) {
-          similarities.push(cosine(embeddedSkills[2], education_vec));
-        }
-
-        const score = similarities.length ? means(similarities) : 0; 
-
-        return {...r, _score: score};
-      });
-
-      scoredRows.sort((a, b) => b._score - a._score);
+      const scoredRows = rankResumes(rows, embeddedSkills);
+      if (!scoredRows.length) {
+        throw new Error("No compatible resume embeddings found. Please upload a resume again.");
+      }
       setScored(scoredRows);
 
       const top = scoredRows[0];
